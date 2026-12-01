@@ -1,3 +1,10 @@
+## [1.4.1](https://github.com/jwu/pi-filechanges/compare/v1.4.0...v1.4.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* use Ctrl+Enter as the default file changes shortcut ([259731e](https://github.com/jwu/pi-filechanges/commit/259731e8e89dc5cb531a42acc4ec992600836ced))
+
 # [1.4.0](https://github.com/jwu/pi-filechanges/compare/v1.3.2...v1.4.0) (2026-11-27)
 
 
