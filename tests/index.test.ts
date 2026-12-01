@@ -134,12 +134,12 @@ it('expands the file list independently from tool output', async (t) => {
 
   const compact = widget.renderWidget();
   assert.equal(compact.length, 9);
-  assert.equal(compact.at(-1), 'Δ3 +8 ... (3 more files, alt+f to expand)');
+  assert.equal(compact.at(-1), 'Δ3 +8 ... (3 more files, ctrl+enter to expand)');
 
   widget.toggleTools();
   assert.deepEqual(widget.renderWidget(), compact);
 
-  const toggleFiles = widget.shortcuts.get('alt+f');
+  const toggleFiles = widget.shortcuts.get('ctrl+enter');
   assert.ok(toggleFiles);
   await toggleFiles();
   const expanded = widget.renderWidget();

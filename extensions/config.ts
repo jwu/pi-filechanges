@@ -10,11 +10,11 @@ import { join } from 'node:path';
  * A missing or malformed file falls back to the defaults below.
  */
 
-/** Key spec for the file list expansion shortcut, e.g. "alt+f" or "ctrl+shift+t". */
+/** Key spec for the file list expansion shortcut, e.g. "ctrl+enter" or "ctrl+shift+t". */
 export type ToggleKeySpec = string;
 
 /** Default toggle key when `toggleKey` is missing/empty/blank/invalid. */
-export const DEFAULT_TOGGLE_KEY: ToggleKeySpec = 'alt+f';
+export const DEFAULT_TOGGLE_KEY: ToggleKeySpec = 'ctrl+enter';
 
 /** Sentinel value for `toggleKey` that registers no shortcut at all. */
 export const TOGGLE_KEY_OFF: ToggleKeySpec = 'off';

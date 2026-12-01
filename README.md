@@ -29,7 +29,7 @@ pi install npm:@johnnywu/pi-filechanges
 | `/filechanges` | Toggle the changes widget on/off (default: on) |
 | `/filechanges clear` | Clear the tracked changes log without modifying files |
 
-The filechanges shortcut (`alt+f` by default) switches between the compact and full
+The filechanges shortcut (`ctrl+enter` by default) switches between the compact and full
 file lists. Pi's tool-output shortcut (`ctrl+o` by default) controls tool output separately.
 When the number of tracked files exceeds `maxfiles`, the compact list's last line shows
 the total edited and new file counts alongside the filechanges shortcut. When the widget
@@ -41,21 +41,21 @@ Optional. Create `~/.pi/agent/extensions/pi-filechanges.json`:
 
 ```json
 {
-  "toggleKey": "alt+f",
+  "toggleKey": "ctrl+enter",
   "maxfiles": 8
 }
 ```
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
-| `toggleKey` | Shortcut that switches between the compact and full file lists, in Pi keybinding form (`alt+f`, `ctrl+shift+t`). Set `"off"` to disable the shortcut. | `"alt+f"` |
+| `toggleKey` | Shortcut that switches between the compact and full file lists, in Pi keybinding form (`ctrl+enter`, `ctrl+shift+t`). Set `"off"` to disable the shortcut. | `"ctrl+enter"` |
 | `maxfiles` | Maximum number of file rows in the compact list. Accepts integers from `0` to `10`. With `0`, the compact view shows only the summary row when changes are tracked. | `8` |
 
 Run `/reload` to apply changes. Missing or invalid settings fall back to their
 defaults. `pi-filechanges` only reads this file.
 
-> `alt+f` also drives `tui.editor.cursorWordRight` in Pi's built-in editor
-> keybindings. Set a different `toggleKey` if you want both.
+> `ctrl+enter` requires a terminal that reports it separately from `enter`,
+> such as Ghostty. Use `toggleKey` to choose a shortcut your terminal supports.
 
 ## Development
 
