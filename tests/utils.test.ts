@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
 import {
-  stripAtPrefix,
   normalizeToolPath,
   countDiffLines,
   formatAddedRemovedPlain,
@@ -46,20 +45,6 @@ function trackedMap(...files: TrackedFile[]): Map<string, TrackedFile> {
   return m;
 }
 
-describe('stripAtPrefix', () => {
-  it('removes a single leading @', () => {
-    assert.equal(stripAtPrefix('@src/foo.ts'), 'src/foo.ts');
-  });
-
-  it('leaves strings without @ unchanged', () => {
-    assert.equal(stripAtPrefix('src/foo.ts'), 'src/foo.ts');
-  });
-
-  it('preserves internal @ symbols', () => {
-    assert.equal(stripAtPrefix('path/@internal/file.ts'), 'path/@internal/file.ts');
-  });
-});
-
 describe('normalizeToolPath', () => {
   const cwd = '/home/user/project';
 
@@ -69,10 +54,10 @@ describe('normalizeToolPath', () => {
     assert.equal(r.relPath, 'src/index.ts');
   });
 
-  it('strips @ prefix before resolving', () => {
-    const r = normalizeToolPath(cwd, '@src/index.ts');
-    assert.equal(r.absPath, '/home/user/project/src/index.ts');
-    assert.equal(r.relPath, 'src/index.ts');
+  it('keeps a leading @ as part of the path', () => {
+    const r = normalizeToolPath(cwd, '@types/global.d.ts');
+    assert.equal(r.absPath, '/home/user/project/@types/global.d.ts');
+    assert.equal(r.relPath, '@types/global.d.ts');
   });
 
   it('handles absolute path within cwd', () => {

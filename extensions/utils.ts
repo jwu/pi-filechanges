@@ -31,13 +31,6 @@ export type PendingSnapshot = {
 
 // --- Pure / standalone utility functions ---
 
-/**
- * Strip a leading "@" prefix from a path string if present.
- */
-export function stripAtPrefix(p: string): string {
-  return p.startsWith('@') ? p.slice(1) : p;
-}
-
 function isWithinCwd(relPath: string): boolean {
   return relPath !== '..' && !relPath.startsWith(`..${sep}`) && !isAbsolute(relPath);
 }
@@ -60,12 +53,11 @@ function resolveExistingAncestors(dirPath: string): string | undefined {
 }
 
 /**
- * Resolve a raw tool path (possibly "@"-prefixed) into absolute and
- * cwd-relative paths.
+ * Resolve a raw tool path into absolute and cwd-relative paths. A leading "@"
+ * is part of the name: since pi 1.11.0 the file tools use the path as given.
  */
 export function normalizeToolPath(cwd: string, raw: string): { absPath: string; relPath: string } {
-  const cleaned = stripAtPrefix(raw);
-  const absPath = resolve(cwd, cleaned);
+  const absPath = resolve(cwd, raw);
   let relPath = relative(cwd, absPath);
   if (!isWithinCwd(relPath)) {
     const realCwd = resolveExistingAncestors(resolve(cwd));
