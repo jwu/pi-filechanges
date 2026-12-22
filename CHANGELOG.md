@@ -1,3 +1,10 @@
+## [1.4.2](https://github.com/jwu/pi-filechanges/compare/v1.4.1...v1.4.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* track paths with a leading @ as written ([fc06f52](https://github.com/jwu/pi-filechanges/commit/fc06f52aff85892c8517609e8fe99b4b2fc4f810))
+
 ## [1.4.1](https://github.com/jwu/pi-filechanges/compare/v1.4.0...v1.4.1) (2026-12-01)
 
 
