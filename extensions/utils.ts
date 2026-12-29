@@ -1,3 +1,4 @@
+import { sliceByColumn, visibleWidth } from '@earendil-works/pi-tui';
 import { createTwoFilesPatch } from 'diff';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -121,35 +122,6 @@ export function splitArgs(args: string | undefined): string[] {
     .filter(Boolean);
 }
 
-/**
- * Estimate the visible (monospace column) width of a string.
- * Counts ASCII chars as 1, CJK / fullwidth / wide chars as 2.
- */
-function visibleWidth(s: string): number {
-  let w = 0;
-  for (const ch of s) {
-    const cp = ch.codePointAt(0)!;
-    if (
-      (cp >= 0x1100 && cp <= 0x115f) || // Hangul Jamo
-      (cp >= 0x2e80 && cp <= 0xa4cf) || // CJK Radicals .. Yi
-      (cp >= 0xac00 && cp <= 0xd7a3) || // Hangul Syllables
-      (cp >= 0xf900 && cp <= 0xfaff) || // CJK Compatibility Ideographs
-      (cp >= 0xfe10 && cp <= 0xfe19) || // Vertical forms
-      (cp >= 0xfe30 && cp <= 0xfe6f) || // CJK Compatibility Forms
-      (cp >= 0xff01 && cp <= 0xff60) || // Fullwidth Forms
-      (cp >= 0xffe0 && cp <= 0xffe6) || // Fullwidth Signs
-      (cp >= 0x1f300 && cp <= 0x1f64f) || // Emoticons
-      (cp >= 0x1f900 && cp <= 0x1f9ff) || // Supplemental Symbols
-      (cp >= 0x20000 && cp <= 0x2ffff) // CJK Extension B ..
-    ) {
-      w += 2;
-    } else {
-      w += 1;
-    }
-  }
-  return w;
-}
-
 // --- Theme-dependent formatting (accept a lightweight theme interface) ---
 
 export interface ThemeLike {
@@ -208,9 +180,10 @@ export function buildWidgetLines(
   tracked: Map<string, TrackedFile>,
   theme?: ThemeLike,
   maxLines?: number,
-  maxWidth?: number,
+  maxWidth = Infinity,
 ): string[] | undefined {
   if (tracked.size === 0) return undefined;
+  if (maxWidth <= 0) return [];
   const max = maxLines ?? 8;
   const items = [...tracked.values()].sort((a, b) =>
     compareAsciiLowercaseFirst(a.displayPath, b.displayPath),
@@ -221,85 +194,42 @@ export function buildWidgetLines(
     const tag = t.kind === 'new' ? '+' : 'Δ';
     const countStr = formatAddedRemovedPlain(t.added, t.removed); // e.g. "(+48/-3)"
 
-    if (!theme) {
-      let line = `${tag} ${t.displayPath} ${countStr}`;
-      if (maxWidth && line.length > maxWidth) {
-        line = truncateLinePlain(tag, t.displayPath, countStr, maxWidth);
-      }
-      lines.push(line);
+    const countWidth = visibleWidth(countStr);
+    if (countWidth > maxWidth) {
+      lines.push(theme ? theme.fg('muted', tag) : tag);
       continue;
     }
-
-    const plus =
-      t.added === 0 ? theme.fg('text', `+${t.added}`) : theme.fg('success', `+${t.added}`);
-    const minus =
-      t.removed === 0 ? theme.fg('text', `-${t.removed}`) : theme.fg('error', `-${t.removed}`);
-    const counts =
-      theme.fg('text', '(') + plus + theme.fg('text', '/') + minus + theme.fg('text', ')');
-
-    if (maxWidth) {
-      // Measure visible width of the non-path parts
-      const prefixVis = visibleWidth(`${tag} `);
-      const suffixVis = visibleWidth(` ${countStr}`);
-      const pathVis = visibleWidth(t.displayPath);
-      const totalVis = prefixVis + pathVis + suffixVis;
-
-      if (totalVis > maxWidth) {
-        const availPathVis = maxWidth - prefixVis - suffixVis - 3; // 3 for "..."
-        if (availPathVis > 0) {
-          // Truncate path from the left, preserving the rightmost chars
-          let kept = '';
-          let keptVis = 0;
-          for (let i = t.displayPath.length - 1; i >= 0 && keptVis < availPathVis; i--) {
-            kept = t.displayPath[i] + kept;
-            keptVis = visibleWidth(kept);
-          }
-          // Trim excess if we overshot
-          while (keptVis > availPathVis && kept.length > 0) {
-            kept = kept.slice(1);
-            keptVis = visibleWidth(kept);
-          }
-          const truncatedPath = '...' + kept;
-          lines.push(
-            theme.fg('muted', `${tag} `) + theme.fg('muted', truncatedPath + ' ') + counts,
-          );
-          continue;
-        }
-        // Terminal too narrow for path — show minimal: "Δ ... (+2/-1)"
-        lines.push(theme.fg('muted', `${tag} ... `) + counts);
-        continue;
-      }
+    const counts = theme
+      ? theme.fg('text', '(') +
+        theme.fg(t.added ? 'success' : 'text', `+${t.added}`) +
+        theme.fg('text', '/') +
+        theme.fg(t.removed ? 'error' : 'text', `-${t.removed}`) +
+        theme.fg('text', ')')
+      : countStr;
+    const pathBudget = maxWidth - countWidth - 3; // tag and two spaces
+    if (pathBudget < 1) {
+      const prefix = pathBudget < -1 ? '' : `${tag} `;
+      lines.push((theme && prefix ? theme.fg('muted', prefix) : prefix) + counts);
+      continue;
     }
-
-    const prefix = theme.fg('muted', `${tag} `) + theme.fg('muted', `${t.displayPath} `);
+    let path = t.displayPath;
+    const width = visibleWidth(path);
+    if (width > pathBudget) {
+      const marker = pathBudget >= 3 ? '...' : '…';
+      const tail = pathBudget - marker.length;
+      path = marker + sliceByColumn(path, width - tail, tail, true);
+    }
+    const prefix = theme
+      ? theme.fg('muted', `${tag} `) + theme.fg('muted', `${path} `)
+      : `${tag} ${path} `;
     lines.push(prefix + counts);
   }
 
   if (items.length > max) {
     const rest = items.length - max;
-    lines.push(theme ? theme.fg('dim', `…and ${rest} more`) : `…and ${rest} more`);
+    const more = `…and ${rest} more`;
+    const label = more.length <= maxWidth ? more : '…';
+    lines.push(theme ? theme.fg('dim', label) : label);
   }
   return lines;
-}
-
-/** Truncate a plain-text file-changes line by eliding the path from the left.
- * Falls back to "Δ ... (+2/-1)" when even a truncated path won't fit. */
-function truncateLinePlain(
-  tag: string,
-  displayPath: string,
-  countStr: string,
-  maxWidth: number,
-): string {
-  const prefix = `${tag} `;
-  const suffix = ` ${countStr}`;
-  const prefixVis = visibleWidth(prefix);
-  const suffixVis = visibleWidth(suffix);
-  const avail = maxWidth - prefixVis - suffixVis - 3; // 3 for "..."
-  if (avail <= 0) return prefix + '...' + suffix;
-  // Truncate from left, preserving rightmost chars
-  let kept = displayPath;
-  while (visibleWidth(kept) > avail && kept.length > 0) {
-    kept = kept.slice(1);
-  }
-  return prefix + '...' + kept + suffix;
 }

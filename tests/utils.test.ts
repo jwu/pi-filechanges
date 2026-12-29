@@ -313,9 +313,8 @@ describe('buildWidgetLines', () => {
     const m = trackedMap(
       trackedFile({ displayPath: 'src/foo.ts', kind: 'edited', added: 2, removed: 1 }),
     );
-    // Full: "Δ src/foo.ts (+2/-1)" = 21 chars, minimal: "Δ ... (+2/-1)" = 14 chars
     const lines = buildWidgetLines(m, undefined, 8, 10);
-    assert.deepEqual(lines, ['Δ ... (+2/-1)']);
+    assert.deepEqual(lines, ['Δ (+2/-1)']);
   });
 
   // ---- truncation (maxWidth) with theme ----
@@ -373,9 +372,8 @@ describe('buildWidgetLines', () => {
     );
     const lines = buildWidgetLines(m, mockTheme(), 8, 10);
     const line = lines?.[0] ?? '';
-    // Minimal: [muted]Δ ... [/muted][text]([/text][success]+2[/success][text]/[/text][error]-1[/error][text])[/text]
     assert.ok(line.includes('[muted]'));
-    assert.ok(line.includes('...'));
+    assert.ok(!line.includes('...'));
     assert.ok(line.includes('[success]+2[/success]'));
     assert.ok(line.includes('[error]-1[/error]'));
     // Should NOT contain any path

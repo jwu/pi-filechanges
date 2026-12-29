@@ -5,6 +5,7 @@ import {
   isToolCallEventType,
   isWriteToolResult,
 } from '@earendil-works/pi-coding-agent';
+import { visibleWidth } from '@earendil-works/pi-tui';
 import { readFile } from 'node:fs/promises';
 
 import { TOGGLE_KEY_OFF, resolveConfig } from './config.js';
@@ -15,6 +16,7 @@ import {
   splitArgs,
   formatStatus,
   buildWidgetLines,
+  type ThemeLike,
   type Baseline,
   type TrackedFile,
   type PendingSnapshot,
@@ -48,52 +50,54 @@ export default function (pi: ExtensionAPI) {
   // Read the widget settings once per extension load.
   const { toggleKey, maxfiles } = resolveConfig(getAgentDir());
 
+  function renderLines(width: number, theme: ThemeLike): string[] {
+    if (width <= 0) return [];
+    if (!showWidget) {
+      const hint = [
+        'filechanges hidden · /filechanges to show',
+        '/filechanges to show',
+        '/filechanges',
+      ];
+      return [theme.fg('dim', hint.find((text) => text.length <= width) ?? '…')];
+    }
+    const maxLines = expanded ? tracked.size : maxfiles;
+    const lines = buildWidgetLines(tracked, theme, maxLines, width) ?? [];
+    if (tracked.size > maxLines) {
+      const rest = tracked.size - maxLines;
+      const summary = formatStatus(tracked, theme)!;
+      const label = `${rest} more ${rest === 1 ? 'file' : 'files'}`;
+      const hint = toggleKey === TOGGLE_KEY_OFF ? '' : `, ${toggleKey} to expand`;
+      const options = [
+        `${summary} ${theme.fg('dim', `... (${label}${hint})`)}`,
+        `${summary} ${theme.fg('dim', `… ${rest} more${hint}`)}`,
+        `${summary} ${theme.fg('dim', `… ${rest} more`)}`,
+        summary,
+        theme.fg('dim', `…${rest}`),
+      ];
+      lines[lines.length - 1] = options.find((line) => visibleWidth(line) <= width) ?? '…';
+    }
+    return lines;
+  }
+
   function updateUi(ctx?: any) {
     if (!ctx?.hasUI) return;
-    if (!showWidget) {
-      // Keep a one-line hint in place of the widget so the collapse is
-      // discoverable — but only when there is something to expand into.
-      if (tracked.size === 0) {
-        ctx.ui.setWidget('filechanges', undefined);
-        return;
-      }
-      ctx.ui.setWidget('filechanges', (_tui: any, theme: any) => ({
-        render: () => {
-          const line = theme.fg('dim', 'filechanges hidden · /filechanges to show');
-          const termWidth = _tui?.getWidth?.() ?? process.stdout.columns ?? 80;
-          return [
-            typeof _tui?.truncateToWidth === 'function'
-              ? _tui.truncateToWidth(line, termWidth)
-              : line,
-          ];
-        },
-        invalidate: () => {},
-      }));
+    if (!showWidget && tracked.size === 0) {
+      ctx.ui.setWidget('filechanges', undefined);
       return;
     }
-    ctx.ui.setWidget('filechanges', (_tui: any, theme: any) => ({
-      render: () => {
-        const maxLines = expanded ? tracked.size : maxfiles;
-        const termWidth = _tui?.getWidth?.() ?? process.stdout.columns ?? 80;
-        const lines = buildWidgetLines(tracked, theme, maxLines, termWidth) ?? [];
-        if (tracked.size > maxLines) {
-          const rest = tracked.size - maxLines;
-          const summary = formatStatus(tracked, theme);
-          const label = rest === 1 ? 'file' : 'files';
-          const hint = toggleKey === TOGGLE_KEY_OFF ? '' : `, ${toggleKey} to expand`;
-          const more = theme.fg('dim', `... (${rest} more ${label}${hint})`);
-          lines[lines.length - 1] = `${summary} ${more}`;
-        }
-        // Safety net: brute-force truncate any line that still exceeds terminal width
-        for (let i = 0; i < lines.length; i++) {
-          if (typeof _tui?.truncateToWidth === 'function') {
-            lines[i] = _tui.truncateToWidth(lines[i], termWidth);
-          }
-        }
-        return lines;
-      },
-      invalidate: () => {},
-    }));
+    ctx.ui.setWidget('filechanges', (_tui: unknown, theme: ThemeLike) => {
+      // Each change to tracked files or display mode installs a fresh component.
+      let cached: { width: number; lines: string[] } | undefined;
+      return {
+        render(width: number) {
+          if (cached?.width !== width) cached = { width, lines: renderLines(width, theme) };
+          return cached.lines.slice();
+        },
+        invalidate() {
+          cached = undefined;
+        },
+      };
+    });
   }
 
   function toggleWidget(ctx?: any) {

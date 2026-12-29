@@ -1,3 +1,5 @@
+import { visibleWidth } from '@earendil-works/pi-tui';
+import { stripVTControlCharacters } from 'node:util';
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -18,7 +20,13 @@ function mountWidget(project: string, branch: ReturnType<typeof customEntry>[]) 
   let toolsExpanded = false;
   let toggle: (() => Promise<void>) | undefined;
   const shortcuts = new Map<string, () => void | Promise<void>>();
-  type WidgetFactory = (tui: { getWidth(): number }, theme: ThemeLike) => { render(): string[] };
+  type WidgetFactory = (
+    tui: object,
+    theme: ThemeLike,
+  ) => {
+    render(width: number): string[];
+    invalidate(): void;
+  };
   let widgetFactory: WidgetFactory | undefined;
   const ctx = {
     cwd: project,
@@ -65,14 +73,15 @@ function mountWidget(project: string, branch: ReturnType<typeof customEntry>[]) 
     await handler({ type: event }, ctx);
   }
 
-  function renderWidget() {
+  function component(colors = theme) {
     assert.ok(widgetFactory);
-    return widgetFactory({ getWidth: () => 80 }, theme).render();
+    return widgetFactory({}, colors);
   }
 
   return {
     emit,
-    renderWidget,
+    component,
+    renderWidget: () => component().render(80),
     shortcuts,
     toggleTools() {
       toolsExpanded = !toolsExpanded;
@@ -112,6 +121,63 @@ it('keeps the first baseline for aliased paths until the file is untracked', asy
   branch.push(customEntry('filechanges:baseline', { path: 'a.txt', originalContent: null }));
   await emit('session_tree');
   assert.deepEqual(renderWidget(), ['+ a.txt (+2/-0)']);
+});
+
+it('fits the supplied width and invalidates cached themed rows', async (t) => {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'filechanges-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const entries = Array.from({ length: 20 }, (_, i) =>
+    customEntry('filechanges:baseline', {
+      path: `${i}/超长目录/👩‍💻e\u0301日.ts`,
+      originalContent: 'old\n'.repeat(123),
+    }),
+  );
+  const widget = mountWidget(project, entries);
+  await widget.emit('session_start');
+  let calls = 0;
+  const theme = {
+    fg: (_: string, text: string) => {
+      calls++;
+      return `\x1b[32m${text}\x1b[0m`;
+    },
+  };
+  const view = widget.component(theme);
+  const wide = view.render(80);
+  const initialCalls = calls;
+  view.render(80).pop();
+  assert.deepEqual(view.render(80), wide);
+  assert.equal(calls, initialCalls);
+  view.invalidate();
+  assert.deepEqual(view.render(80), wide);
+  assert.ok(calls > initialCalls);
+  assert.match(stripVTControlCharacters(view.render(40).at(-1)!), /Δ20 \+0 .*12 more/);
+  const tails = ['超', '长', '目', '录', '/', '👩‍💻', 'e\u0301', '日', '.', 't', 's'];
+  for (let width = 0; width <= 50; width++) {
+    const lines = view.render(width);
+    if (!width) assert.deepEqual(lines, []);
+    for (const line of lines) assert.ok(visibleWidth(line) <= width);
+    if (!width) continue;
+    const row = stripVTControlCharacters(lines[0]);
+    if (width >= 9) assert.ok(row.endsWith('(+0/-123)'));
+    else assert.equal(row, 'Δ');
+    if (row.includes('...')) {
+      const tail = row.split('...')[1].split(' ')[0];
+      assert.ok(!tail || tails.some((_, i) => tails.slice(i).join('') === tail), row);
+    }
+    const summary = stripVTControlCharacters(lines.at(-1)!);
+    assert.ok(summary === '…' || summary === '…12' || summary.startsWith('Δ20 +0'));
+  }
+  assert.deepEqual(view.render(80), wide);
+  await widget.shortcuts.get('ctrl+enter')!();
+  const expanded = widget.component(theme).render(15);
+  assert.equal(expanded.length, 20);
+  assert.ok(expanded.every((line) => visibleWidth(line) <= 15));
+  await widget.toggleWidget();
+  const hidden = widget.component(theme);
+  for (const width of [40, 1, 0, 80]) {
+    assert.ok(hidden.render(width).every((line) => visibleWidth(line) <= width));
+  }
+  assert.match(hidden.render(40)[0], /\/filechanges/);
 });
 
 it('expands the file list independently from tool output', async (t) => {
