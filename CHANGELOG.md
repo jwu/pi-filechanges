@@ -1,3 +1,10 @@
+## [1.4.3](https://github.com/jwu/pi-filechanges/compare/v1.4.2...v1.4.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep file change counts within terminal width ([3c98296](https://github.com/jwu/pi-filechanges/commit/3c982969f201d8d17d2f380623b98d1edad74f26))
+
 ## [1.4.2](https://github.com/jwu/pi-filechanges/compare/v1.4.1...v1.4.2) (2026-12-22)
 
 
